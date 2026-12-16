@@ -1,0 +1,40 @@
+<!doctype html><html lang="zh-CN"><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>如是 · 本机对话</title>
+<style>
+*{box-sizing:border-box}body{margin:auto;padding:0 5%;max-width:850px;background:#faf8f1;color:#203e37;font:16px/1.8 system-ui;height:100dvh;display:flex;flex-direction:column}
+header{display:flex;align-items:center;justify-content:space-between;border-bottom:1px solid #dadfd5;padding:20px 0}
+b,h1{font-family:serif;font-weight:500}b{font-size:26px;letter-spacing:.2em}small{color:#596c62;font-size:13px}
+button,textarea{font:inherit;color:inherit;background:transparent;border:1px solid #c7d1c9;border-radius:16px;padding:7px 16px;cursor:pointer}
+main{overflow:auto;flex:1;padding:18px 0}section{margin:10vh 0 0}h1{font-size:clamp(24px,4vw,34px)}section button{display:block;margin:12px 0;text-align:left}
+p{white-space:pre-wrap;overflow-wrap:anywhere;margin:15px 0;padding:12px 0;max-width:90%}
+.me{margin-left:auto;background:#e2ede4;padding:12px 18px;border-radius:18px;width:fit-content}
+form{display:flex;gap:8px;background:white;padding:10px;border:1px solid #cad6cd;border-radius:20px;align-items:end}
+textarea{flex:1;min-width:0;resize:none;border:none;cursor:text}form button{background:#235349;color:white}footer{text-align:center;padding:10px 0 16px}button:hover{border-color:#235349}button:disabled{opacity:.55}
+</style>
+<header><div><b>如是</b> <small>基线版 01 · Qwen3 1.7B</small></div><button id="reset">新对话</button></header>
+<main id="log" aria-live="polite"><section><small>本机运行 · 尚未微调 · 未接入经文检索</small>
+<h1>今天，想从哪里说起？</h1>
+<button>我又没坚持下来。先听我说说，别急着给建议。</button>
+<button>我又没坚持下来。这次请直接给我一个可行的小建议。</button>
+<button>如果没有可靠的讲解，你会怎样回答经义问题？</button>
+</section></main>
+<form><textarea rows="2" maxlength="2000" placeholder="写下你想说的话…" aria-label="消息"></textarea><button>发送</button></form>
+<footer><small>仅使用最近 5 轮上下文 · 刷新清空 · 回答可能有误</small></footer>
+<script>
+const q=s=>document.querySelector(s), box=q('textarea'), log=q('main'), form=q('form'), historyItems=[];
+q('#reset').onclick=()=>location.reload();
+document.querySelectorAll('section button').forEach(b=>b.onclick=()=>{box.value=b.textContent;box.focus()});
+function line(t,c=''){let p=document.createElement('p');p.className=c;p.textContent=t;log.append(p);log.scrollTop=log.scrollHeight;return p}
+box.onkeydown=e=>{if(e.key==='Enter'&&!e.shiftKey&&!e.isComposing){e.preventDefault();form.requestSubmit()}};
+form.onsubmit=async e=>{
+ e.preventDefault();let t=box.value.trim();if(!t||box.disabled)return;
+ q('section')?.remove();line(t,'me');box.value='';box.disabled=q('form button').disabled=true;
+ let p=line('正在回答…');
+ try{let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([...historyItems.slice(-10),t])});
+ let a=await r.text();if(!r.ok||!a){p.textContent=a||'没有收到回答，请重试。';box.value=t}
+ else{p.textContent=a;historyItems.push(t,a)}}
+ catch{p.textContent='连接中断，请双击「打开如是.command」重新启动。';box.value=t}
+ finally{box.disabled=q('form button').disabled=false;box.focus();log.scrollTop=log.scrollHeight}
+};
+</script></html>
