@@ -1,5 +1,6 @@
 """Local-only baseline chat. Conversation state stays in the open page."""
 import json
+from local_memory import profile, context
 import os
 import sys
 import webbrowser
@@ -27,29 +28,36 @@ class Chat(BaseHTTPRequestHandler):
         if self.headers.get("Host") != HOST:
             return self.send_body("", 403)
         if self.path == "/health":
-            return self.send_body("rushi-baseline-v1")
+            return self.send_body("rushi-memory-v1")
         if self.path == "/":
             return self.send_body(Path(__file__).with_name("chat.html").read_text(), mime="text/html")
         self.send_body("", 404)
 
     def do_POST(self):
-        if (self.path != "/chat" or self.headers.get("Host") != HOST or
+        if (self.path not in ("/chat", "/memory") or self.headers.get("Host") != HOST or
                 self.headers.get("Origin") != URL or self.headers.get_content_type() != "application/json"):
             return self.send_body("", 403)
         try:
             size = int(self.headers["Content-Length"])
             if not 0 < size <= 65536:
                 raise ValueError
-            items = json.loads(self.rfile.read(size))
+            payload = json.loads(self.rfile.read(size))
+            if not isinstance(payload, dict):
+                raise ValueError
+            key = payload.get("key")
+            if self.path == "/memory":
+                result = profile(key, payload.get("data"))
+                return self.send_body(json.dumps(result), mime="application/json")
+            items = payload.get("items")
             if not isinstance(items, list) or not 1 <= len(items) <= 11 or len(items) % 2 == 0:
                 raise ValueError
-            messages = [dict(role="system", content=SYSTEM)]
+            messages = [dict(role="system", content=SYSTEM + context(profile(key)))]
             for i, item in enumerate(items):
                 if not isinstance(item, str) or not item.strip() or len(item) > 3000:
                     raise ValueError
                 messages.append(dict(role="assistant" if i % 2 else "user", content=item))
         except (TypeError, ValueError):
-            return self.send_body("对话过长，请缩短内容或开始新对话。", 400)
+            return self.send_body("请刷新页面或缩短对话与记忆内容。", 400)
         try:
             prompt = tokenizer.apply_chat_template(messages, tokenize=False,
                         add_generation_prompt=True, enable_thinking=False)
@@ -65,7 +73,7 @@ if __name__ == "__main__":
         server = HTTPServer(("127.0.0.1", 8765), Chat)
     except OSError:
         with urlopen(URL + "/health", timeout=3) as response:
-            if response.read(64) != b"rushi-baseline-v1":
+            if response.read(64) != b"rushi-memory-v1":
                 raise RuntimeError("端口已被其他应用占用")
         webbrowser.open(URL)
         sys.exit()

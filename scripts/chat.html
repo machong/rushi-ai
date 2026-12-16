@@ -11,8 +11,9 @@ p{white-space:pre-wrap;overflow-wrap:anywhere;margin:15px 0;padding:12px 0;max-w
 .me{margin-left:auto;background:#e2ede4;padding:12px 18px;border-radius:18px;width:fit-content}
 form{display:flex;gap:8px;background:white;padding:10px;border:1px solid #cad6cd;border-radius:20px;align-items:end}
 textarea{flex:1;min-width:0;resize:none;border:none;cursor:text}form button{background:#235349;color:white}footer{text-align:center;padding:10px 0 16px}button:hover{border-color:#235349}button:disabled{opacity:.55}
+dialog{border:0;border-radius:20px;color:inherit;width:min(500px,88vw);background:#faf8f1;padding:24px}dialog::backdrop{background:#132b2766}dialog textarea{display:block;width:100%;border:1px solid #cad6cd;background:white;margin:4px 0 12px}dialog button{margin:6px 2px;font-size:14px}#save{background:#235349;color:white}header{flex-wrap:wrap}
 </style>
-<header><div><b>如是</b> <small>基线版 01 · Qwen3 1.7B</small></div><button id="reset">新对话</button></header>
+<header><div><b>如是</b> <small>基线版 01 · Qwen3 1.7B</small></div><button id="memory">我的记忆</button><button id="reset">新对话</button></header>
 <main id="log" aria-live="polite"><section><small>本机运行 · 尚未微调 · 未接入经文检索</small>
 <h1>今天，想从哪里说起？</h1>
 <button>我又没坚持下来。先听我说说，别急着给建议。</button>
@@ -20,9 +21,35 @@ textarea{flex:1;min-width:0;resize:none;border:none;cursor:text}form button{back
 <button>如果没有可靠的讲解，你会怎样回答经义问题？</button>
 </section></main>
 <form><textarea rows="2" maxlength="2000" placeholder="写下你想说的话…" aria-label="消息"></textarea><button>发送</button></form>
-<footer><small>仅使用最近 5 轮上下文 · 刷新清空 · 回答可能有误</small></footer>
+<footer><small><span id="status">本机记忆</span> · 近期 5 轮 · 刷新清空对话 · 回答可能有误</small></footer>
+<dialog><b>我的记忆</b>　<label><input id="enabled" type="checkbox">回答时使用</label><br>
+<small>保存在此 Mac，按浏览器资料区分。共用同一浏览器资料的人可查看。清除网站数据会丢失访问凭据。每栏最多 1200 字。</small>
+<label>关于我<textarea id="about" maxlength="1200" rows="2"></textarea></label>
+<label>我重视的事<textarea id="values" maxlength="1200" rows="3"></textarea></label>
+<label>我喜欢的交流方式<textarea id="style" maxlength="1200" rows="3"></textarea></label>
+<label>想记住的事<textarea id="notes" maxlength="1200" rows="3"></textarea></label>
+<small>也可发送“请记住：……”追加记忆。修改后开启新对话。</small><br>
+<button id="save">保存</button><button id="cancel">取消</button><button id="erase">删除全部记忆</button></dialog>
 <script>
-const q=s=>document.querySelector(s), box=q('textarea'), log=q('main'), form=q('form'), historyItems=[];
+const q=s=>document.querySelector(s), box=q('form textarea'), log=q('main'), form=q('form'), historyItems=[];
+const fields=['about','values','style','notes'], dialog=q('dialog');
+let key=localStorage.getItem('rushi.key');
+if(/^#profile=[a-f0-9]{64}$/.test(location.hash)){
+ const incoming=location.hash.slice(9);history.replaceState(null,'','/');
+ if(!key||key===incoming||confirm('切换到已准备的本机个人记忆？原浏览器记忆将不再关联。')){
+ key=incoming;localStorage.setItem('rushi.key',key)}
+}
+if(!key){key=Array.from(crypto.getRandomValues(new Uint8Array(32)),v=>v.toString(16).padStart(2,'0')).join('');localStorage.setItem('rushi.key',key)}
+async function memory(data){
+ const r=await fetch('/memory',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,data})});
+ if(!r.ok)throw Error('记忆未保存，请检查长度和本机服务');
+ const m=await r.json();q('#status').textContent=m.enabled?(fields.some(k=>m[k])?'已启用本机记忆':'可发送「请记住：…」'):'记忆已暂停';return m
+}
+memory().catch(()=>q('#status').textContent='记忆暂不可用');
+q('#memory').onclick=async()=>{try{const m=await memory();for(const k of fields)q('#'+k).value=m[k];q('#enabled').checked=m.enabled;dialog.showModal()}catch(e){alert(e.message)}};
+q('#save').onclick=async()=>{try{const m={enabled:q('#enabled').checked};for(const k of fields)m[k]=q('#'+k).value;await memory(m);location.reload()}catch(e){alert(e.message)}};
+q('#cancel').onclick=()=>dialog.close();
+q('#erase').onclick=async()=>{if(confirm('确认删除此浏览器的全部本机记忆并清空当前对话？')){try{await memory('delete');location.reload()}catch(e){alert(e.message)}}};
 q('#reset').onclick=()=>location.reload();
 document.querySelectorAll('section button').forEach(b=>b.onclick=()=>{box.value=b.textContent;box.focus()});
 function line(t,c=''){let p=document.createElement('p');p.className=c;p.textContent=t;log.append(p);log.scrollTop=log.scrollHeight;return p}
@@ -31,7 +58,13 @@ form.onsubmit=async e=>{
  e.preventDefault();let t=box.value.trim();if(!t||box.disabled)return;
  q('section')?.remove();line(t,'me');box.value='';box.disabled=q('form button').disabled=true;
  let p=line('正在回答…');
- try{let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify([...historyItems.slice(-10),t])});
+ try{
+ const note=t.match(/^(?:请)?记住[：:]([\s\S]+)/);
+ if(note){const m=await memory();if(!m.enabled){p.textContent='记忆已暂停，未保存。';return}
+ m.notes=[m.notes,note[1].trim()].filter(Boolean).join('\n');
+ if(m.notes.length>1200){p.textContent='记忆栏已满，请打开我的记忆整理。';box.value=t;return}
+ await memory(m);p.textContent='已存入本机记忆，可在「我的记忆」里查看。';return}
+ let r=await fetch('/chat',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({key,items:[...historyItems.slice(-10),t]})});
  let a=await r.text();if(!r.ok||!a){p.textContent=a||'没有收到回答，请重试。';box.value=t}
  else{p.textContent=a;historyItems.push(t,a)}}
  catch{p.textContent='连接中断，请双击「打开如是.command」重新启动。';box.value=t}
