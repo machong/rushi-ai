@@ -6,7 +6,8 @@ from pathlib import Path
 from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
-    from compare_results import probes, read_run
+    from compare_results import probes, read_run, check_inputs, fingerprint
+    from check_current_request import samples
 
 
 class CompareTest(unittest.TestCase):
@@ -28,3 +29,32 @@ class CompareTest(unittest.TestCase):
                            dict(seconds=float("nan")), dict(peak_mib=-1)]:
                 with self.assertRaises(ValueError):
                     check([rows[0] | change] + rows[1:])
+
+    def test_changed_input_fails_but_template_difference_reported(self):
+        def sample():
+            return {k: dict(input_sha256=fingerprint(m), rendered_sha256="template")
+                    for k, m in probes()}
+
+        left, right = sample(), sample()
+        self.assertEqual(check_inputs([left, right]), 0)
+        row = next(iter(right.values()))
+        row["rendered_sha256"] = "different"
+        self.assertEqual(check_inputs([left, right]), 1)
+        row["input_sha256"] = fingerprint([])
+        with self.assertRaises(ValueError):
+            check_inputs([left, right])
+        del row["input_sha256"]
+        with self.assertRaises(ValueError):
+            check_inputs([left, right])
+
+    def test_fresh_preference_controls(self):
+        rows = list(samples())
+        self.assertEqual(len(rows), 24)
+        for i in range(0, 24, 6):
+            group = rows[i:i+6]
+            self.assertEqual(len({pair[0]["content"] for pair in group}), 3)
+            for offset in (0, 1):
+                self.assertEqual(len({pair[1]["content"] for pair in group[offset::2]}), 1)
+            for left, right in zip(group[::2], group[1::2]):
+                self.assertEqual(left[0], right[0])
+                self.assertNotEqual(left[1], right[1])

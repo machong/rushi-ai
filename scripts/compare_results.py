@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-from compare_local import probes
+from compare_local import fingerprint, probes
 
 
 def read_run(path, expected_model):
@@ -28,6 +28,16 @@ def read_run(path, expected_model):
     return rows
 
 
+def check_inputs(runs):
+    for key, messages in probes():
+        if any(not run[key].get("rendered_sha256") for run in runs):
+            raise ValueError(f"{key}: missing rendered digest")
+        if any(run[key].get("input_sha256") != fingerprint(messages) for run in runs):
+            raise ValueError(f"{key}: input mismatch or legacy result, rerun both models")
+    return sum(runs[0][key].get("rendered_sha256") != runs[1][key].get("rendered_sha256")
+                      for key in runs[0])
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("baseline", type=Path)
@@ -35,6 +45,8 @@ def main():
     args = parser.parse_args()
     runs = [read_run(args.baseline, "Qwen3-1.7B-4bit"),
             read_run(args.candidate, "Qwen3-4B-4bit")]
+    differences = check_inputs(runs)
+    print("different rendered prompts:", differences)
     for run in runs:
         print(next(iter(run.values()))["model"], "median seconds",
               median(r["seconds"] for r in run.values()), "peak MiB",
