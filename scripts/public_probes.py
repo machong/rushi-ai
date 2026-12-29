@@ -10,7 +10,11 @@ REVIEWED = "98dc61272b95b98a521d0730c9a5ea5af94985769bba796eb64e61fafd85d29f"
 
 
 def public_cases():
-    rows = [(key, messages[-1]["content"]) for key, messages in probes()]
+    rows = []
+    for key, messages in probes():
+        if not messages or messages[-1].get("role") != "user":
+            raise ValueError("末条消息必须为用户合成题")
+        rows.append((key, messages[-1]["content"]))
     digest = hashlib.sha256(json.dumps(rows, ensure_ascii=False).encode()).hexdigest()
     if digest != REVIEWED:
         raise ValueError("合成题发生变化，请逐条复核后再更新清单")

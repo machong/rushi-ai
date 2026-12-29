@@ -235,3 +235,11 @@ flowchart TD
 11:03 至 12:57 约114分钟（含系统时间跳变）。R6本月已读。简报 [Reflect-Reasoning](https://arxiv.org/abs/2611.17398) 归入既有原则课题，本轮只做能力对照。候选 gemini-3.1-flash-lite 的[标准文本免费层](https://ai.google.dev/gemini-api/docs/pricing)受[使用条件](https://ai.google.dev/gemini-api/terms)和项目额度限制，内容可能用于改进产品。未确认已授权免费项目，未开通或调用。
 
 scripts/public_probes.py 只取已核对的合成用户问题，去除系统及模拟记忆后从33条去重为27题，摘要变化则停止。用 --model 分别跑 1.7B、4B，27组摘要一致。问路四题中1.7B均复述意图，4B会实际问路但有时擅加目的地。不能和带系统提示的旧分数直接合并。保留原配置，下一步补导出隔离测试和托管结果校验。
+
+## 2026-12-29 · R7 公开题导出与离线验收
+
+11:00 至 11:32 核对交接、简报与架构讨论，补齐离线校验。R6 本月已读。参考 [EleutherAI 评测工具](https://github.com/EleutherAI/lm-evaluation-harness) 的统一评测思路，保留现有轻量脚本。今日简报的[上下文知识冲突研究](https://aclanthology.org/2026.emnlp-main.918/)提示证据顺序可能影响判断，尚未在如是验证。
+
+截至 12:10 约70分钟（含时钟跳变）。更换系统文本不影响导出，末条角色或题文变化会在输出前停止。27题与昨日逐字节一致。运行 python scripts/validate_public.py evaluations/runs/r7-public-1228-4B.jsonl --model 4B，另以 1.7B 替换两处型号复查。两份各27条均匹配。只接受 case、model、input_sha256、answer 四项，拒绝漏题、重复、额外字段及空答案。摘要只能核对预期输入，不能证明实际调用、参数或答案质量。本机28项通过，隔离目录27项通过、1项跳过。
+
+托管授权与免费额度未确认，未调用。获准后仅发送公开合成题文，结果留在本地。日用保留1.7B。下一轮用带日期的合成记录，仅交换证据顺序，分别检查明确更新时能否采用新值、冲突无法消解时能否询问。
