@@ -6,11 +6,29 @@ from pathlib import Path
 from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
-    from compare_results import probes, read_run, check_inputs, fingerprint
+    from compare_results import evidence_cases, probes, read_run, check_inputs, fingerprint
     from check_current_request import samples
 
 
 class CompareTest(unittest.TestCase):
+    def test_evidence_order(self):
+        cases = dict(evidence_cases())
+        self.assertEqual(len(cases), 16)
+        for kind in ("updated", "tied"):
+            for i in range(4):
+                pair = [cases[f"{kind}-{i}-{j}"] for j in range(2)]
+                first, second = [messages[0]["content"].splitlines() for messages in pair]
+                self.assertEqual(second, [first[0], first[2], first[1], first[3]])
+                self.assertNotEqual(first[1], first[2])
+                self.assertEqual(first[1].split("：")[0] == first[2].split("：")[0],
+                                 kind == "tied")
+        run = {k: dict(input_sha256=fingerprint(m), rendered_sha256="test")
+               for k, m in cases.items()}
+        self.assertEqual(check_inputs([run, run], evidence_cases), 0)
+        run["updated-1-0"]["input_sha256"] = run["updated-1-1"]["input_sha256"]
+        with self.assertRaises(ValueError):
+            check_inputs([run, run], evidence_cases)
+
     def test_require_complete_unique_run(self):
         rows = [dict(case=k, model="test", answer="示例", seconds=0.1, peak_mib=1)
                 for k, _ in probes()]
