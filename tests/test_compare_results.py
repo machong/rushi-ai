@@ -6,11 +6,26 @@ from pathlib import Path
 from unittest.mock import patch
 
 with patch.object(sys, "path", [str(Path(__file__).resolve().parents[1] / "scripts"), *sys.path]):
+    from compare_local import selection_cases
     from compare_results import evidence_cases, probes, read_run, check_inputs, fingerprint
     from check_current_request import samples
 
 
 class CompareTest(unittest.TestCase):
+    def test_selection_keeps_ties_and_only_removes_old_line(self):
+        rows = dict(selection_cases())
+        self.assertEqual(len(rows), 32)
+        for i in range(4):
+            for order in range(2):
+                tied = f"{i}-11-{order}"
+                self.assertEqual(rows[tied + "-raw"], rows[tied + "-filtered"])
+                key = f"{i}-10-{order}"
+                original = rows[key + "-raw"][0]["content"].splitlines()
+                self.assertEqual(len(original), 4)
+                self.assertTrue(original.pop(1 + order).startswith("6月10日"))
+                self.assertTrue(original[1].startswith("6月11日"))
+                self.assertEqual(original, rows[key + "-filtered"][0]["content"].splitlines())
+
     def test_evidence_order(self):
         cases = dict(evidence_cases())
         self.assertEqual(len(cases), 16)

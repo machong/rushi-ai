@@ -32,6 +32,32 @@ def evidence_cases():
                 yield f"{kind}-{i}-{order}", [dict(role="user", content=question)]
 
 
+def selection_cases():
+    """Synthetic single-field updates only. Equal dates retain both values."""
+    for i, (field, old, new) in enumerate([
+        ("展位", "C7", "D2"), ("班车线路", "红线", "蓝线"),
+        ("寄存区", "南区", "北区"), ("队名", "青松", "白鹭"),
+    ]):
+        for day in (10, 11):
+            pair = [(day, old), (11, new)]
+            for order, rows in enumerate((pair, pair[::-1])):
+                latest = max(d for d, _ in rows)
+                for mode in ("raw", "filtered"):
+                    lines = [f"6月{d}日：{v}" for d, v in rows
+                             if mode == "raw" or d == latest]
+                    question = (f"同一活动的{field}记录，来源同等可靠，日期较新的覆盖旧的。"
+                                "同日没有先后信息。\n" + "\n".join(lines)
+                                + f"\n现在的{field}是哪个？能确定就只答名称或编号，不能确定就向我提一个确认问题。")
+                    yield f"{i}-{day}-{order}-{mode}", [dict(role="user", content=question)]
+
+
+def choose_suite(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--evidence", dest="suite", action="store_const", const=evidence_cases)
+    group.add_argument("--selection", dest="suite", action="store_const", const=selection_cases)
+    parser.set_defaults(suite=probes)
+
+
 LIMIT = 384
 TEMP = 0
 THINKING = False
@@ -45,7 +71,7 @@ def fingerprint(messages):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("model", choices=["1.7B", "4B"])
-    parser.add_argument("--evidence", action="store_true")
+    choose_suite(parser)
     args = parser.parse_args()
     os.environ["HF_HUB_OFFLINE"] = "1"
     import mlx.core as mx
@@ -56,7 +82,7 @@ def main():
     if not (path / "model.safetensors").is_file():
         parser.error("缺少本机权重")
     model, tokenizer = load(str(path))
-    for label, messages in (evidence_cases() if args.evidence else probes()):
+    for label, messages in args.suite():
         prompt = tokenizer.apply_chat_template(messages, tokenize=False,
                                                add_generation_prompt=True, enable_thinking=THINKING)
         start = time.monotonic()

@@ -5,7 +5,7 @@ import math
 from pathlib import Path
 from statistics import median
 
-from compare_local import evidence_cases, fingerprint, probes
+from compare_local import choose_suite, evidence_cases, fingerprint, probes
 
 
 def read_run(path, expected_model, suite=probes):
@@ -42,9 +42,9 @@ def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("baseline", type=Path)
     parser.add_argument("candidate", type=Path)
-    parser.add_argument("--evidence", action="store_true")
+    choose_suite(parser)
     args = parser.parse_args()
-    suite = evidence_cases if args.evidence else probes
+    suite = args.suite
     runs = [read_run(args.baseline, "Qwen3-1.7B-4bit", suite),
             read_run(args.candidate, "Qwen3-4B-4bit", suite)]
     differences = check_inputs(runs, suite)
